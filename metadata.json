@@ -1,0 +1,6 @@
+{
+  "name": "DRX: Echoes",
+  "description": "Open-world 2D pixel-art survival RPG on the mysterious island of Elarion with smart NPCs, crafting, dungeons, and branching quests.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
