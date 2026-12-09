@@ -1,11 +1,16 @@
 package com.example.ui.hud
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -29,10 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.game.engine.ActiveModal
-import com.example.game.engine.GameEngine
-import com.example.game.engine.HeroProfile
-import com.example.game.engine.HudUiState
+import com.example.game.engine.*
 import com.example.game.model.*
 import com.example.game.world.CHUNK_SIZE
 import com.example.game.world.PixelArtAtlas
@@ -51,6 +54,7 @@ fun GameHudOverlay(
   settings: GameSettings,
   onJoystickMove: (Float, Float) -> Unit,
   onAttack: () -> Unit,
+  onHeavyAttack: () -> Unit,
   onSpecial: () -> Unit,
   onCoupleSynergy: () -> Unit,
   onDodge: () -> Unit,
@@ -64,17 +68,21 @@ fun GameHudOverlay(
 ) {
   if (hud.activeModal != ActiveModal.NONE) return
 
+  var questExpanded by remember { mutableStateOf(true) }
+
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
       .windowInsetsPadding(WindowInsets.safeDrawing)
       .padding(horizontal = 10.dp, vertical = 6.dp)
   ) {
-    val baseScale = minOf(maxWidth.value / 840f, maxHeight.value / 420f).coerceIn(0.78f, 1.18f)
+    val baseScale = minOf(maxWidth.value / 840f, maxHeight.value / 420f).coerceIn(0.76f, 1.18f)
     val compactFactor = if (settings.controlLayout == ControlLayout.COMPACT) 0.90f else 1.0f
-    val uiScale = (baseScale * settings.uiScale * compactFactor).coerceIn(0.75f, 1.24f)
+    val uiScale = (baseScale * settings.uiScale * compactFactor).coerceIn(0.74f, 1.24f)
+    val btnScale = (uiScale * settings.buttonSizeScale.coerceIn(0.85f, 1.25f)).coerceIn(0.72f, 1.38f)
+    val hudAlpha = settings.hudOpacity.coerceIn(0.55f, 1.0f)
 
-    // TOP-LEFT: Dual Protagonist Cards (Nanay P1 + Switch + DerreX P2) + Secondary Vitals + Couple Pill + Quest Tracker
+    // TOP-LEFT: Dual Protagonist Cards + Secondary Vitals + Status Effects + Collapsible Quest Tracker
     Column(
       modifier = Modifier.align(Alignment.TopStart),
       verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -90,29 +98,24 @@ fun GameHudOverlay(
           companionBadge = hud.companionRecruited && hud.activeHero == ProtagonistId.NANAY,
           stanceLabel = if (hud.activeHero != ProtagonistId.NANAY) hud.partnerStance.label else null,
           uiScale = uiScale,
+          hudAlpha = hudAlpha,
           onClick = {
             if (hud.activeHero == ProtagonistId.NANAY) onOpenModal(ActiveModal.CHARACTER_SELECT)
             else onSwitchHero()
           },
         )
 
-        // Instant Hero Switch Button (⇄)
         Box(
           modifier = Modifier
             .size((34 * uiScale).dp)
             .testTag("switch_hero_button")
-            .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianNight.copy(alpha = 0.88f))
-            .border(1.5.dp, EmberGold, RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
+            .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
+            .border(1.5.dp, EmberGold, RoundedCornerShape(7.dp))
             .clickable(onClick = onSwitchHero),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            Icons.Default.SwapHoriz,
-            contentDescription = "Switch Hero",
-            tint = EmberGold,
-            modifier = Modifier.size(20.dp),
-          )
+          Icon(Icons.Default.SwapHoriz, contentDescription = "Switch Hero", tint = EmberGold, modifier = Modifier.size(19.dp))
         }
 
         HeroMiniCard(
@@ -122,6 +125,7 @@ fun GameHudOverlay(
           companionBadge = hud.companionRecruited && hud.activeHero == ProtagonistId.DERREX,
           stanceLabel = if (hud.activeHero != ProtagonistId.DERREX) hud.partnerStance.label else null,
           uiScale = uiScale,
+          hudAlpha = hudAlpha,
           onClick = {
             if (hud.activeHero == ProtagonistId.DERREX) onOpenModal(ActiveModal.CHARACTER_SELECT)
             else onSwitchHero()
@@ -129,17 +133,17 @@ fun GameHudOverlay(
         )
       }
 
-      // Secondary Vitals (STM, FD, EXP) + Gold + Couple Bond Badge
+      // Secondary Vitals + Couple Bond Pill + Status Effect Chips
       Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(
           modifier = Modifier
-            .widthIn(max = (240 * uiScale).dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(ObsidianNight.copy(alpha = 0.84f))
-            .border(1.dp, PanelBorderLight, RoundedCornerShape(5.dp))
+            .widthIn(max = (242 * uiScale).dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(ObsidianNight.copy(alpha = 0.84f * hudAlpha))
+            .border(1.dp, PanelBorderLight.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 3.dp),
           horizontalArrangement = Arrangement.spacedBy(5.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -153,9 +157,9 @@ fun GameHudOverlay(
         Row(
           modifier = Modifier
             .testTag("hud_couple_btn")
-            .clip(RoundedCornerShape(5.dp))
-            .background(ObsidianNight.copy(alpha = 0.88f))
-            .border(1.dp, RoseCouple, RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
+            .border(1.dp, RoseCouple, RoundedCornerShape(6.dp))
             .clickable { onOpenModal(ActiveModal.COUPLE_BOND) }
             .padding(horizontal = 7.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -166,90 +170,183 @@ fun GameHudOverlay(
         }
       }
 
-      // MID-LEFT: Live Quest Tracker with Distance Indicator
+      if (hud.statusEffects.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          hud.statusEffects.take(3).forEach { eff ->
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(ObsidianNight.copy(alpha = 0.78f * hudAlpha))
+                .border(1.dp, RunicCyan.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+              Text(eff, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = RunicCyan)
+            }
+          }
+        }
+      }
+
+      // MID-LEFT: Collapsible Quest Tracker with Progress Bar & Distance
       if (hud.activeQuests.isNotEmpty()) {
         Column(
           modifier = Modifier
-            .widthIn(min = (185 * uiScale).dp, max = (242 * uiScale).dp)
+            .widthIn(min = (182 * uiScale).dp, max = (242 * uiScale).dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianNight.copy(alpha = 0.80f))
+            .background(ObsidianNight.copy(alpha = 0.80f * hudAlpha))
             .border(1.dp, PanelBorderGold.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-            .clickable { onOpenModal(ActiveModal.QUESTS) }
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          hud.activeQuests.take(2).forEachIndexed { idx, prog ->
-            val q = GameRegistry.quests[prog.questId] ?: return@forEachIndexed
-            val tagColor = if (q.isMainQuest) EmberGold else RunicCyan
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "${if (q.isMainQuest) "◆" else "◇"} ${q.title}",
-                style = MaterialTheme.typography.labelSmall,
-                color = tagColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+          Row(
+            modifier = Modifier.fillMaxWidth().clickable { questExpanded = !questExpanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("QUEST TRACKER", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = EmberGold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              if (hud.objectiveDistanceMeters != null) {
+                Text("${hud.objectiveDistanceMeters}m", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = EmeraldStamina)
+              }
+              Icon(
+                if (questExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = "Toggle quest tracker",
+                tint = MutedStoneText,
+                modifier = Modifier.size(14.dp),
               )
-              if (idx == 0 && hud.objectiveDistanceMeters != null) {
+            }
+          }
+          if (questExpanded) {
+            hud.activeQuests.take(2).forEach { prog ->
+              val q = GameRegistry.quests[prog.questId] ?: return@forEach
+              val ratio = (prog.progress.toFloat() / q.objective.requiredCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+              Column(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenModal(ActiveModal.QUESTS) },
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
                 Text(
-                  text = "${hud.objectiveDistanceMeters}m",
-                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                  color = EmeraldStamina,
+                  text = "${if (q.isMainQuest) "◆" else "◇"} ${q.title}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (q.isMainQuest) EmberGold else RunicCyan,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = "${q.objective.description} (${prog.progress}/${q.objective.requiredCount})",
+                  style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                  color = ParchmentText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                LinearProgressIndicator(
+                  progress = { ratio },
+                  modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                  color = if (q.isMainQuest) EmberGold else RunicCyan,
+                  trackColor = DeepSlate,
                 )
               }
             }
-            Text(
-              text = "  ${q.objective.description} (${prog.progress}/${q.objective.requiredCount})",
-              style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-              color = ParchmentText,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
           }
         }
       }
     }
 
-    // TOP-CENTER: Discovery / Achievement / Quest Toast Banner
-    AnimatedVisibility(
-      visible = hud.statusBanner != null,
-      enter = fadeIn(),
-      exit = fadeOut(),
+    // TOP-CENTER: Dramatic Boss Health Bar + Non-Blocking Toast Notifications Stack
+    Column(
       modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      hud.statusBanner?.let { msg ->
-        Box(
+      if (hud.activeBossName != null) {
+        val bossRatio by animateFloatAsState(
+          targetValue = (hud.activeBossHp.toFloat() / hud.activeBossMaxHp.coerceAtLeast(1)).coerceIn(0f, 1f),
+          animationSpec = tween(180),
+          label = "bossHpAnim",
+        )
+        Column(
           modifier = Modifier
-            .widthIn(max = 360.dp)
+            .widthIn(min = 210.dp, max = 330.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianNight.copy(alpha = 0.90f))
-            .border(1.5.dp, EmberGold, RoundedCornerShape(6.dp))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .background(ObsidianNight.copy(alpha = 0.90f * hudAlpha))
+            .border(1.5.dp, CrimsonHealth, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Text(msg, style = MaterialTheme.typography.bodyMedium, color = ParchmentText, maxLines = 2)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(hud.activeBossName, style = MaterialTheme.typography.labelSmall, color = EmberGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${hud.activeBossHp}/${hud.activeBossMaxHp}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = ParchmentText)
+          }
+          Spacer(Modifier.height(3.dp))
+          Box(
+            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1F1218)),
+          ) {
+            Box(
+              modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(bossRatio)
+                .background(Brush.horizontalGradient(listOf(CrimsonHealth, Color(0xFFFF7A2F)))),
+            )
+          }
+        }
+      }
+
+      if (hud.notifications.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          hud.notifications.takeLast(3).forEach { note ->
+            val accent = Color(note.kind.accentHex)
+            Row(
+              modifier = Modifier
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
+                .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accent))
+              Column {
+                Text(note.title, style = MaterialTheme.typography.labelSmall, color = ParchmentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (note.subtitle.isNotBlank()) {
+                  Text(note.subtitle, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = accent, maxLines = 1)
+                }
+              }
+            }
+          }
+        }
+      } else {
+        AnimatedVisibility(visible = hud.statusBanner != null, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut()) {
+          hud.statusBanner?.let { msg ->
+            Box(
+              modifier = Modifier
+                .widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
+                .border(1.5.dp, EmberGold, RoundedCornerShape(6.dp))
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+              Text(msg, style = MaterialTheme.typography.bodyMedium, color = ParchmentText, maxLines = 2)
+            }
+          }
         }
       }
     }
 
-    // TOP-RIGHT: Minimap + Clock/Weather/Biome Card + Quick Menu Bar
+    // TOP-RIGHT: World Status + Quick Menu Row + Minimap
     Column(
       modifier = Modifier.align(Alignment.TopEnd),
       horizontalAlignment = Alignment.End,
       verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Top,
-      ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
         Column(
           modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianNight.copy(alpha = 0.86f))
-            .border(1.5.dp, PanelBorderLight, RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
+            .background(ObsidianNight.copy(alpha = 0.86f * hudAlpha))
+            .border(1.5.dp, PanelBorderLight.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
             .padding(6.dp),
           horizontalAlignment = Alignment.End,
         ) {
@@ -283,9 +380,9 @@ fun GameHudOverlay(
           modifier = Modifier
             .size((78 * uiScale).dp)
             .testTag("hud_map_btn")
-            .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianNight)
-            .border(1.5.dp, PanelBorderGold, RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
+            .background(ObsidianNight.copy(alpha = hudAlpha))
+            .border(1.5.dp, PanelBorderGold, RoundedCornerShape(7.dp))
             .clickable { onOpenModal(ActiveModal.MAP) }
         ) {
           MinimapBox(engine = engine, hud = hud)
@@ -302,60 +399,78 @@ fun GameHudOverlay(
     // BOTTOM-LEFT: Virtual Joystick
     VirtualJoystick(
       scale = settings.joystickScale * uiScale,
+      hudAlpha = hudAlpha,
       onMove = onJoystickMove,
       modifier = Modifier.align(Alignment.BottomStart).padding(2.dp),
     )
 
-    // BOTTOM-CENTER: 6-Slot Hotbar
-    Row(
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .clip(RoundedCornerShape(6.dp))
-        .background(ObsidianNight.copy(alpha = 0.90f))
-        .border(1.5.dp, PanelBorderGold, RoundedCornerShape(6.dp))
-        .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    // BOTTOM-CENTER: 6-Slot Hotbar + Active Item Pill
+    Column(
+      modifier = Modifier.align(Alignment.BottomCenter),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-      hud.hotbar.forEachIndexed { idx, itemId ->
-        val selected = idx == hud.selectedHotbarIndex
-        val def = GameRegistry.items[itemId]
-        val qty = if (itemId != null) hud.inventory.firstOrNull { it.itemId == itemId }?.quantity ?: 0 else 0
-        Box(
+      val selectedItem = hud.hotbar.getOrNull(hud.selectedHotbarIndex)?.let { GameRegistry.items[it] }
+      if (selectedItem != null) {
+        Text(
+          selectedItem.name,
+          style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+          color = selectedItem.rarity.color,
           modifier = Modifier
-            .size((40 * uiScale).dp)
-            .testTag("hotbar_slot_$idx")
             .clip(RoundedCornerShape(4.dp))
-            .background(if (selected) RunicCyan.copy(alpha = 0.26f) else DeepSlate)
-            .border(
-              if (selected) 2.dp else 1.dp,
-              if (selected) EmberGold else (def?.rarity?.color?.copy(alpha = 0.6f) ?: PanelBorderLight),
-              RoundedCornerShape(4.dp),
-            )
-            .clickable { onSelectHotbar(idx) },
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            "${idx + 1}",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-            color = MutedStoneText,
-            modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
-          )
-          if (def != null && qty > 0) {
-            PixelItemSprite(def.iconKey, size = (25 * uiScale).dp)
-            if (qty > 1) {
-              Text(
-                "$qty",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
-                color = EmberGold,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+            .background(ObsidianNight.copy(alpha = 0.78f * hudAlpha))
+            .padding(horizontal = 7.dp, vertical = 1.dp),
+        )
+      }
+      Row(
+        modifier = Modifier
+          .clip(RoundedCornerShape(7.dp))
+          .background(ObsidianNight.copy(alpha = 0.90f * hudAlpha))
+          .border(1.5.dp, PanelBorderGold, RoundedCornerShape(7.dp))
+          .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        hud.hotbar.forEachIndexed { idx, itemId ->
+          val selected = idx == hud.selectedHotbarIndex
+          val def = GameRegistry.items[itemId]
+          val qty = if (itemId != null) hud.inventory.firstOrNull { it.itemId == itemId }?.quantity ?: 0 else 0
+          Box(
+            modifier = Modifier
+              .size((40 * uiScale).dp)
+              .testTag("hotbar_slot_$idx")
+              .clip(RoundedCornerShape(5.dp))
+              .background(if (selected) RunicCyan.copy(alpha = 0.28f) else DeepSlate)
+              .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) EmberGold else (def?.rarity?.color?.copy(alpha = 0.6f) ?: PanelBorderLight),
+                RoundedCornerShape(5.dp),
               )
+              .clickable { onSelectHotbar(idx) },
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              "${idx + 1}",
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+              color = MutedStoneText,
+              modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
+            )
+            if (def != null && qty > 0) {
+              PixelItemSprite(def.iconKey, size = (25 * uiScale).dp)
+              if (qty > 1) {
+                Text(
+                  "$qty",
+                  style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                  color = EmberGold,
+                  modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+                )
+              }
             }
           }
         }
       }
     }
 
-    // BOTTOM-RIGHT: Context Interact + Ride/Exit + Sprint/Jump + Bag + Dodge/Nova/Synergy/ATK
+    // BOTTOM-RIGHT: Context Interact + Ride/Exit + Sprint/Bag + Jump/Dodge + Duo/Heavy + Nova/ATK
     Column(
       modifier = Modifier.align(Alignment.BottomEnd),
       horizontalAlignment = Alignment.End,
@@ -368,7 +483,7 @@ fun GameHudOverlay(
               .testTag("vehicle_mount_btn")
               .defaultMinSize(minHeight = 40.dp)
               .clip(RoundedCornerShape(20.dp))
-              .background(if (hud.mountedVehicle != null) Color(0xCCFF7A2F) else ObsidianNight.copy(alpha = 0.90f))
+              .background(if (hud.mountedVehicle != null) Color(0xCCFF7A2F) else ObsidianNight.copy(alpha = 0.90f * hudAlpha))
               .border(1.5.dp, if (hud.mountedVehicle != null) ParchmentText else RunicCyan, RoundedCornerShape(20.dp))
               .clickable(onClick = onToggleMount)
               .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -408,31 +523,34 @@ fun GameHudOverlay(
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+      Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           CircleActionButton(
             label = if (hud.sprinting) "RUN*" else "RUN",
             color = if (hud.sprinting) EmberGold else PanelBorderLight,
-            sizeDp = (40 * uiScale).toInt(),
+            sizeDp = (38 * btnScale).toInt().coerceAtLeast(36),
             tag = "sprint_button",
+            hudAlpha = hudAlpha,
             onClick = onToggleSprint,
           )
           CircleIconActionButton(
             icon = Icons.Default.Backpack,
             desc = "Inventory",
             color = EmberGold,
-            sizeDp = (44 * uiScale).toInt(),
+            sizeDp = (44 * btnScale).toInt().coerceAtLeast(42),
             tag = "hud_inventory_btn",
+            hudAlpha = hudAlpha,
             onClick = { onOpenModal(ActiveModal.INVENTORY) },
           )
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-          CircleActionButton("JUMP", RunicCyan, (40 * uiScale).toInt(), "jump_button", onJump)
+          CircleActionButton("JUMP", RunicCyan, (38 * btnScale).toInt().coerceAtLeast(36), "jump_button", hudAlpha, onJump)
           CircleActionButton(
             label = if (hud.dodgeCooldown > 0.1f) "${(hud.dodgeCooldown * 10).toInt()}" else "DODGE",
             color = if (hud.dodgeCooldown > 0.1f) PanelBorderLight else EmeraldStamina,
-            sizeDp = (46 * uiScale).toInt(),
+            sizeDp = (45 * btnScale).toInt().coerceAtLeast(42),
             tag = "dodge_button",
+            hudAlpha = hudAlpha,
             onClick = onDodge,
           )
         }
@@ -440,19 +558,38 @@ fun GameHudOverlay(
           CircleActionButton(
             label = if (hud.synergyCooldown > 0f) "${hud.synergyCooldown.toInt()}s" else "DUO",
             color = if (hud.synergyCooldown > 0f) PanelBorderLight else RoseCouple,
-            sizeDp = (42 * uiScale).toInt(),
+            sizeDp = (40 * btnScale).toInt().coerceAtLeast(38),
             tag = "synergy_button",
+            hudAlpha = hudAlpha,
             onClick = onCoupleSynergy,
           )
           CircleActionButton(
-            label = if (hud.specialCooldown > 0f) "${hud.specialCooldown.toInt()}s" else "NOVA",
-            color = if (hud.specialCooldown > 0f) PanelBorderLight else VioletMagic,
-            sizeDp = (46 * uiScale).toInt(),
-            tag = "special_button",
-            onClick = onSpecial,
+            label = if (hud.heavyCooldown > 0f) "${hud.heavyCooldown.toInt()}s" else "HEAVY",
+            color = if (hud.heavyCooldown > 0f) PanelBorderLight else Color(0xFFFF8F38),
+            sizeDp = (45 * btnScale).toInt().coerceAtLeast(42),
+            tag = "heavy_attack_button",
+            hudAlpha = hudAlpha,
+            onClick = onHeavyAttack,
           )
         }
-        CircleActionButton("ATK", CrimsonHealth, (62 * uiScale).toInt(), "attack_button", onAttack)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          CircleActionButton(
+            label = if (hud.specialCooldown > 0f) "${hud.specialCooldown.toInt()}s" else "NOVA",
+            color = if (hud.specialCooldown > 0f) PanelBorderLight else VioletMagic,
+            sizeDp = (44 * btnScale).toInt().coerceAtLeast(42),
+            tag = "special_button",
+            hudAlpha = hudAlpha,
+            onClick = onSpecial,
+          )
+          CircleActionButton(
+            label = "ATK",
+            color = CrimsonHealth,
+            sizeDp = (58 * btnScale).toInt().coerceAtLeast(52),
+            tag = "attack_button",
+            hudAlpha = hudAlpha,
+            onClick = onAttack,
+          )
+        }
       }
     }
   }
@@ -466,16 +603,17 @@ private fun HeroMiniCard(
   companionBadge: Boolean,
   stanceLabel: String?,
   uiScale: Float,
+  hudAlpha: Float,
   onClick: () -> Unit,
 ) {
   val accent = profile.heroId.accentColor
   Row(
     modifier = Modifier
-      .widthIn(min = (142 * uiScale).dp, max = (172 * uiScale).dp)
+      .widthIn(min = (140 * uiScale).dp, max = (172 * uiScale).dp)
       .testTag("hero_card_${profile.heroId.name.lowercase()}")
-      .clip(RoundedCornerShape(6.dp))
-      .background(ObsidianNight.copy(alpha = if (isActive) 0.92f else 0.74f))
-      .border(if (isActive) 2.dp else 1.dp, if (isActive) accent else PanelBorderLight.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+      .clip(RoundedCornerShape(7.dp))
+      .background(ObsidianNight.copy(alpha = (if (isActive) 0.92f else 0.74f) * hudAlpha))
+      .border(if (isActive) 2.dp else 1.dp, if (isActive) accent else PanelBorderLight.copy(alpha = 0.65f), RoundedCornerShape(7.dp))
       .clickable(onClick = onClick)
       .padding(5.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -600,19 +738,24 @@ private fun CircleActionButton(
   color: Color,
   sizeDp: Int,
   tag: String,
+  hudAlpha: Float,
   onClick: () -> Unit,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  val scale by animateFloatAsState(if (pressed) 0.90f else 1f, tween(80), label = "btnScale")
   Box(
     modifier = Modifier
+      .scale(scale)
       .size(sizeDp.dp)
       .testTag(tag)
       .clip(CircleShape)
-      .background(ObsidianNight.copy(alpha = 0.88f))
-      .border(2.5.dp, color, CircleShape)
-      .clickable(onClick = onClick),
+      .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
+      .border(2.2.dp, color, CircleShape)
+      .clickable(interactionSource = interactionSource, indication = ripple(bounded = true), onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
-    Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ParchmentText)
+    Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = ParchmentText, maxLines = 1)
   }
 }
 
@@ -623,16 +766,21 @@ private fun CircleIconActionButton(
   color: Color,
   sizeDp: Int,
   tag: String,
+  hudAlpha: Float,
   onClick: () -> Unit,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  val scale by animateFloatAsState(if (pressed) 0.90f else 1f, tween(80), label = "iconBtnScale")
   Box(
     modifier = Modifier
+      .scale(scale)
       .size(sizeDp.dp)
       .testTag(tag)
       .clip(CircleShape)
-      .background(ObsidianNight.copy(alpha = 0.88f))
+      .background(ObsidianNight.copy(alpha = 0.88f * hudAlpha))
       .border(2.dp, color, CircleShape)
-      .clickable(onClick = onClick),
+      .clickable(interactionSource = interactionSource, indication = ripple(bounded = true), onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
     Icon(icon, contentDescription = desc, tint = color, modifier = Modifier.size(19.dp))
@@ -642,6 +790,7 @@ private fun CircleIconActionButton(
 @Composable
 private fun VirtualJoystick(
   scale: Float,
+  hudAlpha: Float,
   onMove: (Float, Float) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -652,7 +801,7 @@ private fun VirtualJoystick(
     modifier = modifier
       .size(baseSize)
       .clip(CircleShape)
-      .background(ObsidianNight.copy(alpha = 0.60f))
+      .background(ObsidianNight.copy(alpha = 0.62f * hudAlpha))
       .border(2.dp, PanelBorderLight.copy(alpha = 0.85f), CircleShape)
       .pointerInput(scale) {
         val maxRadius = size.width * 0.36f

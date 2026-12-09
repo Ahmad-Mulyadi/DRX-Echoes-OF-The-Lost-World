@@ -876,15 +876,58 @@ fun SettingsDialog(
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           // Graphics Quality Presets
-          Text("GRAPHICS QUALITY (${settings.graphicsQuality.label})", style = MaterialTheme.typography.labelSmall, color = EmberGold)
+          Text("GRAPHICS PRESET (${settings.graphicsQuality.label})", style = MaterialTheme.typography.labelSmall, color = EmberGold)
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             GraphicsQuality.entries.forEach { q ->
               PixelActionButton(
                 text = q.label.uppercase(),
-                onClick = { onUpdateSettings { it.copy(graphicsQuality = q) } },
+                onClick = {
+                  onUpdateSettings {
+                    it.copy(
+                      graphicsQuality = q,
+                      shadowQuality = q.defaultShadowQuality,
+                      lightingQuality = q.defaultLightingQuality,
+                      ambientOcclusion = q.defaultAo,
+                      bloomEnabled = q.defaultBloom,
+                      volumetricEnabled = q.defaultVolumetric,
+                    )
+                  }
+                },
                 accentColor = if (settings.graphicsQuality == q) RunicCyan else PanelBorderLight,
                 modifier = Modifier.weight(1f),
               )
+            }
+          }
+
+          // Individual Shadow & Lighting Controls
+          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("DYNAMIC SHADOWS", style = MaterialTheme.typography.labelSmall, color = EmberGold)
+              Spacer(Modifier.height(4.dp))
+              Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("BASIC", "SOFT", "SUN-DIR").forEachIndexed { idx, lbl ->
+                  PixelActionButton(
+                    text = lbl,
+                    onClick = { onUpdateSettings { it.copy(shadowQuality = idx) } },
+                    accentColor = if (settings.shadowQuality == idx) RunicCyan else PanelBorderLight,
+                    modifier = Modifier.weight(1f),
+                  )
+                }
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text("LIGHTING & GI ENGINE", style = MaterialTheme.typography.labelSmall, color = EmberGold)
+              Spacer(Modifier.height(4.dp))
+              Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("FLAT", "DYN", "AAA GI").forEachIndexed { idx, lbl ->
+                  PixelActionButton(
+                    text = lbl,
+                    onClick = { onUpdateSettings { it.copy(lightingQuality = idx) } },
+                    accentColor = if (settings.lightingQuality == idx) EmberGold else PanelBorderLight,
+                    modifier = Modifier.weight(1f),
+                  )
+                }
+              }
             }
           }
 
@@ -929,34 +972,46 @@ fun SettingsDialog(
               Slider(value = settings.sfxVolume, onValueChange = { v -> onUpdateSettings { it.copy(sfxVolume = v) } })
             }
             Column(modifier = Modifier.weight(1f)) {
-              Text("Music Ambience: ${(settings.musicVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+              Text("Soundtrack BGM: ${(settings.musicVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
               Slider(value = settings.musicVolume, onValueChange = { v -> onUpdateSettings { it.copy(musicVolume = v) } })
-              Text("UI Scale: ${(settings.uiScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
-              Slider(value = settings.uiScale, valueRange = 0.85f..1.25f, onValueChange = { v -> onUpdateSettings { it.copy(uiScale = v) } })
+              Text("Camera Zoom: ${(settings.cameraZoom * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+              Slider(value = settings.cameraZoom, valueRange = 0.80f..1.35f, onValueChange = { v -> onUpdateSettings { it.copy(cameraZoom = v) } })
             }
           }
 
-          // Joystick + Camera Sensitivity
+          // HUD & Control Sizing Sliders
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("HUD Scale: ${(settings.uiScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+              Slider(value = settings.uiScale, valueRange = 0.85f..1.25f, onValueChange = { v -> onUpdateSettings { it.copy(uiScale = v) } })
+              Text("HUD Opacity: ${(settings.hudOpacity * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+              Slider(value = settings.hudOpacity, valueRange = 0.55f..1.0f, onValueChange = { v -> onUpdateSettings { it.copy(hudOpacity = v) } })
+            }
             Column(modifier = Modifier.weight(1f)) {
               Text("Joystick Size: ${(settings.joystickScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
               Slider(value = settings.joystickScale, valueRange = 0.8f..1.35f, onValueChange = { v -> onUpdateSettings { it.copy(joystickScale = v) } })
-            }
-            Column(modifier = Modifier.weight(1f)) {
-              Text("Camera Smoothness: ${(settings.cameraSensitivity * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
-              Slider(value = settings.cameraSensitivity, valueRange = 0.6f..1.6f, onValueChange = { v -> onUpdateSettings { it.copy(cameraSensitivity = v) } })
+              Text("Button Size: ${(settings.buttonSizeScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+              Slider(value = settings.buttonSizeScale, valueRange = 0.85f..1.25f, onValueChange = { v -> onUpdateSettings { it.copy(buttonSizeScale = v) } })
             }
           }
 
-          // Toggles
+          Text("Camera Smoothness: ${(settings.cameraSensitivity * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = MutedStoneText)
+          Slider(value = settings.cameraSensitivity, valueRange = 0.6f..1.6f, onValueChange = { v -> onUpdateSettings { it.copy(cameraSensitivity = v) } })
+
+          // Visual & Gameplay Toggles
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            SettingSwitchRow("Sound Effects", settings.soundEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
+            SettingSwitchRow("Ambient Occlusion", settings.ambientOcclusion, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(ambientOcclusion = v) } }
+            SettingSwitchRow("Selective Bloom", settings.bloomEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(bloomEnabled = v) } }
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            SettingSwitchRow("Volumetric Sun Rays", settings.volumetricEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(volumetricEnabled = v) } }
+            SettingSwitchRow("Sound & BGM", settings.soundEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             SettingSwitchRow("Vibration", settings.vibrationEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(vibrationEnabled = v) } }
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             SettingSwitchRow("Auto-Save (60s)", settings.autoSaveEnabled, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(autoSaveEnabled = v) } }
-            SettingSwitchRow("Control Hints", settings.showControlHints, Modifier.weight(1f)) { v -> onUpdateSettings { it.copy(showControlHints = v) } }
           }
+          SettingSwitchRow("Control Hints", settings.showControlHints, Modifier.fillMaxWidth()) { v -> onUpdateSettings { it.copy(showControlHints = v) } }
         }
         Spacer(Modifier.height(6.dp))
         PixelActionButton("SAVE & CLOSE", onClick = onDismiss, accentColor = EmeraldStamina, modifier = Modifier.fillMaxWidth())

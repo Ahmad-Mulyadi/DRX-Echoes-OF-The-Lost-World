@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     Key.R -> { viewModel.engine.performJump(); true }
                     Key.V -> { viewModel.engine.toggleMountVehicle(); true }
                     Key.J, Key.Enter -> { viewModel.engine.performAttack(); true }
+                    Key.L -> { viewModel.engine.performHeavyAttack(); true }
                     Key.K -> { viewModel.engine.performSpecialSkill(); true }
                     Key.F -> { viewModel.engine.performCoupleSynergy(); true }
                     Key.E -> { viewModel.engine.performInteract(); true }
@@ -229,6 +230,10 @@ class MainActivity : ComponentActivity() {
                       triggerHaptic()
                       viewModel.engine.performAttack()
                     },
+                    onHeavyAttack = {
+                      triggerHaptic()
+                      viewModel.engine.performHeavyAttack()
+                    },
                     onSpecial = {
                       triggerHaptic()
                       viewModel.engine.performSpecialSkill()
@@ -278,8 +283,14 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    viewModel.soundEngine.onLifecycleResume()
+  }
+
   override fun onPause() {
     super.onPause()
+    viewModel.soundEngine.onLifecyclePause()
     if (viewModel.screen.value == AppScreen.PLAYING && viewModel.settings.value.autoSaveEnabled) {
       viewModel.saveToSlot(0)
     }

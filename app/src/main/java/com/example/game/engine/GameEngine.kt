@@ -88,10 +88,12 @@ class GameEngine(private val sound: SoundEngine) {
   val garageState = VehicleGarageState()
   val propertyState = PropertyPortfolioState()
 
-  // Combat, Sprint, Jump & Synergy Timers
+  // Combat, Sprint, Jump, Camera Feedback & Synergy Timers
   var gold: Int = 45
   var attackCooldown: Float = 0f
   var attackAnimTimer: Float = 0f
+  var heavyCooldown: Float = 0f
+  var heavyAnimTimer: Float = 0f
   var specialCooldown: Float = 0f
   var synergyCooldown: Float = 0f
   var synergyNovaTimer: Float = 0f
@@ -105,6 +107,10 @@ class GameEngine(private val sound: SoundEngine) {
   var jumpTimer: Float = 0f
   var inputMoveX: Float = 0f
   var inputMoveY: Float = 0f
+  var cameraShakeTimer: Float = 0f
+  var cameraShakeStrength: Float = 0f
+  var areaTransitionAlpha: Float = 0f
+  private var footstepSfxTimer: Float = 0f
 
   // World & Time
   var dayCount: Int = 1
@@ -144,6 +150,7 @@ class GameEngine(private val sound: SoundEngine) {
   var fishingState: FishingMiniState = FishingMiniState()
   private var bannerText: String? = null
   private var bannerTimer: Float = 0f
+  private val activeNotifications = ArrayList<Pair<GameNotification, Float>>()
   private var hudSyncTimer: Float = 0f
   private var regenTimer: Float = 0f
   private var nextUid: Int = 1
@@ -177,9 +184,15 @@ class GameEngine(private val sound: SoundEngine) {
     dailySparDay = -1
     isSprinting = false
     jumpTimer = 0f
+    heavyCooldown = 0f
+    heavyAnimTimer = 0f
     synergyCooldown = 0f
     synergyNovaTimer = 0f
     switchFlashTimer = 0f
+    cameraShakeTimer = 0f
+    cameraShakeStrength = 0f
+    areaTransitionAlpha = 0.65f
+    activeNotifications.clear()
 
     storage.clear()
     activeQuests.clear()
@@ -372,6 +385,8 @@ class GameEngine(private val sound: SoundEngine) {
     playTimeSeconds += dt
     attackCooldown = (attackCooldown - dt).coerceAtLeast(0f)
     attackAnimTimer = (attackAnimTimer - dt).coerceAtLeast(0f)
+    heavyCooldown = (heavyCooldown - dt).coerceAtLeast(0f)
+    heavyAnimTimer = (heavyAnimTimer - dt).coerceAtLeast(0f)
     specialCooldown = (specialCooldown - dt).coerceAtLeast(0f)
     synergyCooldown = (synergyCooldown - dt).coerceAtLeast(0f)
     synergyNovaTimer = (synergyNovaTimer - dt).coerceAtLeast(0f)
@@ -379,10 +394,20 @@ class GameEngine(private val sound: SoundEngine) {
     dodgeCooldown = (dodgeCooldown - dt).coerceAtLeast(0f)
     invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
     jumpTimer = (jumpTimer - dt).coerceAtLeast(0f)
+    cameraShakeTimer = (cameraShakeTimer - dt).coerceAtLeast(0f)
+    areaTransitionAlpha = (areaTransitionAlpha - dt * 1.65f).coerceAtLeast(0f)
 
     if (bannerTimer > 0f) {
       bannerTimer -= dt
       if (bannerTimer <= 0f) bannerText = null
+    }
+    if (activeNotifications.isNotEmpty()) {
+      for (i in activeNotifications.lastIndex downTo 0) {
+        val (note, timer) = activeNotifications[i]
+        val rem = timer - dt
+        if (rem <= 0f) activeNotifications.removeAt(i)
+        else activeNotifications[i] = note to rem
+      }
     }
 
     // Time of Day (1 real second = 2 in-game minutes)
@@ -625,9 +650,24 @@ class GameEngine(private val sound: SoundEngine) {
         walkStepTimer = 0f
         walkStepFrame = 1 - walkStepFrame
       }
+      if (garageState.mountedVehicle == null && jumpTimer <= 0f) {
+        footstepSfxTimer -= dt
+        if (footstepSfxTimer <= 0f) {
+          footstepSfxTimer = if (isSprinting) 0.22f else 0.31f
+          val sfx = when (tile) {
+            TileType.SHALLOW_WATER, TileType.DEEP_WATER -> SfxType.SPLASH
+            TileType.SAND -> SfxType.STEP_SAND
+            TileType.SNOW, TileType.ICE -> SfxType.STEP_SNOW
+            TileType.STONE_FLOOR, TileType.ROYAL_PLAZA, TileType.DUNGEON_FLOOR, TileType.CAVERN_FLOOR -> SfxType.STEP_STONE
+            else -> SfxType.STEP_GRASS
+          }
+          sound.play(sfx)
+        }
+      }
       revealChunksAroundPlayer()
     } else {
       walkStepFrame = 0
+      footstepSfxTimer = 0.05f
     }
   }
 
@@ -696,12 +736,14 @@ class GameEngine(private val sound: SoundEngine) {
     }
     val b = currentBiome()
     if (discoveredBiomes.add(b)) {
+      pushNotification("New Region Discovered", b.displayName, NotificationKind.DISCOVERY)
       showBanner("Discovered Region: ${b.displayName}")
       gainExp(18)
       if (discoveredBiomes.size >= 5) {
         unlockAchievement("ach_explorer")
         if (coupleState.unlockedMilestones.add(CoupleMilestone.BIOME_JOURNEY)) {
           coupleState.applyDelta(trustDelta = 5, affectionDelta = 6, coopDelta = 5)
+          pushNotification("Couple Milestone", "Journey Across Realms!", NotificationKind.COUPLE)
           showBanner("Couple Milestone: Journey Across Realms!")
         }
       }
@@ -795,6 +837,55 @@ class GameEngine(private val sound: SoundEngine) {
     }
   }
 
+  fun performHeavyAttack() {
+    if (activeModal != ActiveModal.NONE || heavyCooldown > 0f) return
+    if (stamina < 16f) {
+      spawnFloatingText(playerX, playerY - 0.5f, "Need 16 Stamina", 0xFFF2B441)
+      return
+    }
+    stamina -= 16f
+    heavyCooldown = 2.6f
+    heavyAnimTimer = 0.34f
+    attackAnimTimer = 0.32f
+    triggerCameraShake(0.22f, 0.24f)
+
+    if (activeHero == ProtagonistId.NANAY) {
+      sound.play(SfxType.MAGIC_CAST)
+      val (fx, fy) = dirVector()
+      val baseAngle = atan2(fy, fx)
+      val dmg = (playerAttackPower() * 0.85f + playerMagicPower() * 0.95f).toInt()
+      for (offset in listOf(-0.24f, 0f, 0.24f)) {
+        val ang = baseAngle + offset
+        projectiles.add(
+          Projectile(
+            id = "hp_${nextUid++}",
+            fromPlayer = true,
+            x = playerX + cos(ang) * 0.45f,
+            y = playerY + sin(ang) * 0.45f,
+            vx = cos(ang) * 13.5f,
+            vy = sin(ang) * 13.5f,
+            damage = dmg,
+            life = 0.95f,
+            colorHex = 0xFF3CE5D0,
+          )
+        )
+      }
+      spawnFloatingText(playerX, playerY - 0.65f, "Astral Volley!", 0xFF3CE5D0)
+    } else {
+      sound.play(SfxType.HEAVY_ATTACK)
+      val reach = 2.55f
+      val dmg = (playerAttackPower() * 1.85f).toInt()
+      var hitAny = false
+      for (enemy in enemies.toList()) {
+        if (enemy.hp > 0 && hypot(enemy.x - playerX, enemy.y - playerY) <= reach) {
+          damageEnemy(enemy, dmg, isCrit = true, sourceLabel = "Ember Cleave")
+          hitAny = true
+        }
+      }
+      spawnFloatingText(playerX, playerY - 0.65f, if (hitAny) "Ember Cleave!" else "Heavy Slash", 0xFFFF7A2F)
+    }
+  }
+
   fun performSpecialSkill() {
     if (activeModal != ActiveModal.NONE || specialCooldown > 0f) return
     if (mana < 18f) {
@@ -804,7 +895,8 @@ class GameEngine(private val sound: SoundEngine) {
     mana -= 18f
     specialCooldown = 3.2f
     attackAnimTimer = 0.35f
-    sound.play(SfxType.LEVEL_UP)
+    triggerCameraShake(0.24f, 0.26f)
+    sound.play(if (activeHero == ProtagonistId.DERREX) SfxType.FIRE_CAST else SfxType.MAGIC_CAST)
 
     val radius = 3.0f
     val fireBonus = 1f + (skillRanks["derrex_inferno"] ?: 0) * 0.14f
@@ -830,6 +922,7 @@ class GameEngine(private val sound: SoundEngine) {
     synergyCooldown = 9.0f
     synergyNovaTimer = 0.6f
     attackAnimTimer = 0.4f
+    triggerCameraShake(0.32f, 0.34f)
     sound.play(SfxType.QUEST_DONE)
 
     val radius = 4.4f
@@ -847,6 +940,7 @@ class GameEngine(private val sound: SoundEngine) {
     partnerState.hp = (partnerState.hp + healBoth).coerceAtMost(partnerState.maxHp())
     applyCoupleDelta(trustDelta = 2, affectionDelta = 3, coopDelta = 5)
     spawnFloatingText(playerX, playerY - 0.85f, "Twin Resonance!", 0xFFFFB84D)
+    pushNotification("Twin Resonance", "$dmg synergy DMG • +$healBoth HP", NotificationKind.COUPLE)
     showBanner("Twin Resonance! Dealt $dmg synergy damage ($hits hits) & healed +$healBoth HP.")
     syncHud(force = true)
   }
@@ -1110,7 +1204,9 @@ class GameEngine(private val sound: SoundEngine) {
       )
     }
     projectiles.clear()
+    areaTransitionAlpha = 0.9f
     sound.play(SfxType.LEVEL_UP)
+    pushNotification("Entered Dungeon", dung.name, NotificationKind.DISCOVERY)
     showBanner("Entered ${dung.name} — Activate both Rune Switches together!")
     syncHud(force = true)
   }
@@ -1128,9 +1224,11 @@ class GameEngine(private val sound: SoundEngine) {
       )
     }
     projectiles.clear()
+    areaTransitionAlpha = 0.85f
     if (cleared) {
       updateQuestProgress("dungeon_clear", 1)
       applyCoupleDelta(trustDelta = 3, affectionDelta = 3, coopDelta = 5)
+      pushNotification("Dungeon Cleared!", "Returned safely together", NotificationKind.QUEST)
       showBanner("Dungeon Cleared Together! Returned to Elarion.")
     } else {
       showBanner("Returned to Elarion.")
@@ -1266,6 +1364,9 @@ class GameEngine(private val sound: SoundEngine) {
     enemy.hp = (enemy.hp - rawDmg).coerceAtLeast(0)
     enemy.hitFlash = 0.16f
     sound.play(SfxType.HIT)
+    if (isCrit || enemy.kind.isBoss) {
+      triggerCameraShake(0.14f, if (enemy.kind.isBoss) 0.18f else 0.12f)
+    }
     spawnFloatingText(
       enemy.x,
       enemy.y - 0.5f,
@@ -1286,6 +1387,8 @@ class GameEngine(private val sound: SoundEngine) {
         updateQuestProgress("boss_defeat", 1)
         unlockAchievement("ach_guardian")
         applyCoupleDelta(trustDelta = 4, affectionDelta = 4, coopDelta = 6)
+        triggerCameraShake(0.38f, 0.36f)
+        pushNotification("Guardian Defeated!", enemy.kind.displayName, NotificationKind.ACHIEVEMENT)
         showBanner("Guardian Defeated: ${enemy.kind.displayName}!")
       }
       if (monstersDefeated >= 25) unlockAchievement("ach_slayer")
@@ -1299,6 +1402,7 @@ class GameEngine(private val sound: SoundEngine) {
     val reduced = (rawDmg - playerDefense()).coerceAtLeast(2)
     hp = (hp - reduced).coerceAtLeast(0)
     invulnTimer = 0.55f
+    triggerCameraShake(0.20f, 0.22f)
     sound.play(SfxType.HIT)
     spawnFloatingText(playerX, playerY - 0.5f, "-$reduced", 0xFFE35252)
     if (hp == 0) {
@@ -1336,6 +1440,7 @@ class GameEngine(private val sound: SoundEngine) {
       hp = maxHp()
       mana = maxMana().toFloat()
       sound.play(SfxType.LEVEL_UP)
+      pushNotification("Level Up! Lv.$level", "${activeHero.displayName} (+1 Skill Pt)", NotificationKind.LEVEL_UP)
       showBanner("${activeHero.displayName} reached Level $level (+1 Skill Point)")
     }
     val partnerExp = (amount * 0.7f).toInt().coerceAtLeast(1)
@@ -1356,6 +1461,9 @@ class GameEngine(private val sound: SoundEngine) {
   fun addItem(itemId: String, qty: Int) {
     if (qty <= 0) return
     inventory[itemId] = (inventory[itemId] ?: 0) + qty
+    GameRegistry.items[itemId]?.let { def ->
+      pushNotification("+$qty ${def.name}", def.rarity.label, NotificationKind.ITEM)
+    }
     updateQuestProgress("item:$itemId", totalItemCount(itemId), absolute = true)
   }
 
@@ -1509,8 +1617,10 @@ class GameEngine(private val sound: SoundEngine) {
     partnerState.x = playerX - 1.2f
     partnerState.y = playerY + 0.3f
     activeModal = ActiveModal.NONE
+    areaTransitionAlpha = 0.85f
     revealChunksAroundPlayer()
     sound.play(SfxType.LEVEL_UP)
+    pushNotification("Fast Travel", ws.name, NotificationKind.DISCOVERY)
     showBanner("Teleported together to ${ws.name}")
     syncHud(force = true)
   }
@@ -1926,6 +2036,7 @@ class GameEngine(private val sound: SoundEngine) {
     gold += def.rewardGold
     def.rewardItemId?.let { addItem(it, 1) }
     sound.play(SfxType.QUEST_DONE)
+    pushNotification("Quest Complete!", "${def.title} (+${def.rewardGold}G)", NotificationKind.QUEST)
     showBanner("Quest Complete: ${def.title} (+${def.rewardGold}G)")
     def.nextQuestId?.let { nextId ->
       if (!completedQuests.contains(nextId) && !activeQuests.containsKey(nextId)) {
@@ -2010,7 +2121,10 @@ class GameEngine(private val sound: SoundEngine) {
   private fun unlockAchievement(id: String) {
     if (unlockedAchievements.add(id)) {
       val ach = GameRegistry.achievements.firstOrNull { it.id == id }
-      if (ach != null) showBanner("Achievement Unlocked: ${ach.title}!")
+      if (ach != null) {
+        pushNotification("Achievement Unlocked!", ach.title, NotificationKind.ACHIEVEMENT)
+        showBanner("Achievement Unlocked: ${ach.title}!")
+      }
     }
   }
 
@@ -2029,8 +2143,10 @@ class GameEngine(private val sound: SoundEngine) {
     garageState.mountedVehicle != null -> HeroActionState.RIDE
     invulnTimer > 0.15f && dodgeTimer <= 0f -> HeroActionState.DAMAGE
     dodgeTimer > 0f -> HeroActionState.DODGE
+    heavyAnimTimer > 0f -> HeroActionState.HEAVY_ATTACK
     attackAnimTimer > 0f -> HeroActionState.ATTACK
     jumpTimer > 0f -> HeroActionState.JUMP
+    activeModal == ActiveModal.FISHING -> HeroActionState.FISHING
     hypot(inputMoveX, inputMoveY) > 0.1f && isSprinting -> HeroActionState.SPRINT
     hypot(inputMoveX, inputMoveY) > 0.1f -> HeroActionState.WALK
     else -> HeroActionState.IDLE
@@ -2048,7 +2164,7 @@ class GameEngine(private val sound: SoundEngine) {
     val hpRatio = st.hp.toFloat() / st.maxHp().coerceAtLeast(1)
     return when {
       hpRatio < 0.28f -> PortraitMood.INJURED
-      hero == activeHero && attackAnimTimer > 0.02f -> PortraitMood.ANGRY
+      hero == activeHero && (attackAnimTimer > 0.02f || heavyAnimTimer > 0.02f) -> PortraitMood.ANGRY
       hero == activeHero && dodgeTimer > 0.02f -> PortraitMood.SERIOUS
       synergyNovaTimer > 0.02f -> PortraitMood.HAPPY
       st.hunger < 25f -> PortraitMood.SAD
@@ -2069,6 +2185,18 @@ class GameEngine(private val sound: SoundEngine) {
     } ?: return null to null
     val dist = hypot(targetPos.second.first - playerX, targetPos.second.second - playerY).toInt().coerceAtLeast(1)
     return targetPos.first to dist
+  }
+
+  fun triggerCameraShake(duration: Float, strength: Float) {
+    cameraShakeTimer = maxOf(cameraShakeTimer, duration)
+    cameraShakeStrength = maxOf(cameraShakeStrength, strength)
+  }
+
+  fun pushNotification(title: String, subtitle: String = "", kind: NotificationKind = NotificationKind.SYSTEM) {
+    if (activeNotifications.size >= 3) {
+      activeNotifications.removeAt(0)
+    }
+    activeNotifications.add(GameNotification(nextUid++, title, subtitle, kind) to 3.4f)
   }
 
   fun showBanner(msg: String) {
@@ -2106,6 +2234,20 @@ class GameEngine(private val sound: SoundEngine) {
     }
     val hrs = timeOfDayHours.toInt() % 24
     val mins = ((timeOfDayHours - hrs) * 60f).toInt().coerceIn(0, 59)
+
+    val nearBoss = enemies.firstOrNull {
+      it.kind.isBoss && it.hp > 0 && hypot(it.x - playerX, it.y - playerY) < 12.5f
+    }
+
+    val effects = buildList {
+      if (isSprinting && garageState.mountedVehicle == null) add("Sprint")
+      if (garageState.mountedVehicle != null) add(garageState.mountedVehicle!!.displayName)
+      if (coupleState.bondLevel >= 2 && hypot(partnerState.x - playerX, partnerState.y - playerY) < 5.5f) {
+        add("Twin Bond Lv.${coupleState.bondLevel}")
+      }
+      if (invulnTimer > 0f) add("Evading")
+      if (hunger < 25f) add("Hungry")
+    }
 
     _hudState.value = HudUiState(
       activeHero = activeHero,
@@ -2157,6 +2299,7 @@ class GameEngine(private val sound: SoundEngine) {
       activeModal = activeModal,
       fishingState = fishingState,
       statusBanner = bannerText,
+      notifications = activeNotifications.map { it.first },
       chosenEnding = chosenEnding,
       playTimeSeconds = playTimeSeconds.toLong(),
       monstersDefeated = monstersDefeated,
@@ -2178,6 +2321,7 @@ class GameEngine(private val sound: SoundEngine) {
       homesteadTier = propertyState.homesteadTier,
       royalVillaTier = propertyState.royalVillaTier,
       sprinting = isSprinting,
+      heavyCooldown = heavyCooldown,
       synergyCooldown = synergyCooldown,
       specialCooldown = specialCooldown,
       dodgeCooldown = dodgeCooldown,
@@ -2185,6 +2329,10 @@ class GameEngine(private val sound: SoundEngine) {
       partnerMood = computeHeroMood(partnerHero),
       objectiveDistanceMeters = computeNearestObjectiveInfo().second,
       objectiveHintName = computeNearestObjectiveInfo().first,
+      activeBossName = nearBoss?.kind?.displayName,
+      activeBossHp = nearBoss?.hp ?: 0,
+      activeBossMaxHp = nearBoss?.maxHp ?: 1,
+      statusEffects = effects,
     )
   }
 }

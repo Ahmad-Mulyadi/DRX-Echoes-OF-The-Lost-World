@@ -105,4 +105,30 @@ class ExampleUnitTest {
     assertTrue(dungeon.enemies.any { it.first.isBoss })
     assertEquals(2, dungeon.gateTiles.size)
   }
+
+  @Test
+  fun `heavy attack camera shake and boss HUD tracking work for both protagonists`() {
+    val sound = SoundEngine().apply { enabled = false }
+    val engine = GameEngine(sound)
+
+    // Nanay Astral Volley (spawns 3 projectiles + triggers cooldown & shake)
+    engine.projectiles.clear()
+    engine.performHeavyAttack()
+    assertEquals(3, engine.projectiles.size)
+    assertTrue(engine.heavyCooldown > 0f)
+    assertTrue(engine.cameraShakeTimer > 0f)
+
+    // Switch to DerreX & test Ember Cleave + boss HUD state
+    engine.switchProtagonist()
+    engine.heavyCooldown = 0f
+    engine.enemies.clear()
+    val boss = EnemyEntity("test_boss", EnemyKind.BOSS_TREANT, 62.5f, 200.5f, 62.5f, 200.5f, 320, 320)
+    engine.enemies.add(boss)
+    engine.performHeavyAttack()
+    repeat(4) { engine.step(0.05f) }
+    assertTrue(boss.hp < 320)
+    assertTrue(engine.heavyCooldown > 0f)
+    assertEquals(EnemyKind.BOSS_TREANT.displayName, engine.hudState.value.activeBossName)
+    assertEquals(boss.hp, engine.hudState.value.activeBossHp)
+  }
 }

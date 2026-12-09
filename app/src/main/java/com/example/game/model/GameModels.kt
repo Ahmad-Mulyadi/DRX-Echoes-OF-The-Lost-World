@@ -48,8 +48,12 @@ enum class HeroActionState {
   SPRINT,
   JUMP,
   ATTACK,
+  HEAVY_ATTACK,
   DODGE,
   DAMAGE,
+  INTERACT,
+  SIT,
+  FISHING,
   RIDE,
 }
 
@@ -524,11 +528,16 @@ enum class GraphicsQuality(
   val particleCap: Int,
   val lightingPasses: Int,
   val weatherDensity: Float,
+  val defaultShadowQuality: Int,
+  val defaultLightingQuality: Int,
+  val defaultAo: Boolean,
+  val defaultBloom: Boolean,
+  val defaultVolumetric: Boolean,
 ) {
-  LOW("Low", 28, 1, 0.45f),
-  MEDIUM("Medium", 56, 1, 0.72f),
-  HIGH("High", 96, 2, 1.0f),
-  ULTRA("Ultra", 150, 3, 1.35f),
+  LOW("Low", 28, 1, 0.45f, 0, 0, false, false, false),
+  MEDIUM("Medium", 56, 1, 0.72f, 1, 1, true, false, false),
+  HIGH("High", 96, 2, 1.0f, 2, 2, true, true, true),
+  ULTRA("Ultra", 150, 3, 1.35f, 2, 2, true, true, true),
 }
 
 enum class ControlLayout(val label: String) {
@@ -542,6 +551,14 @@ data class GameSettings(
   val musicVolume: Float = 0.65f,
   val sfxVolume: Float = 0.80f,
   val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
+  val shadowQuality: Int = 2, // 0=Basic, 1=Standard, 2=Dynamic Directional
+  val lightingQuality: Int = 2, // 0=Basic, 1=Dynamic, 2=Dynamic + GI + Rays
+  val ambientOcclusion: Boolean = true,
+  val bloomEnabled: Boolean = true,
+  val volumetricEnabled: Boolean = true,
+  val cameraZoom: Float = 1.0f,
+  val hudOpacity: Float = 0.90f,
+  val buttonSizeScale: Float = 1.0f,
   val uiScale: Float = 1.0f,
   val joystickScale: Float = 1.0f,
   val fpsLimit: Int = 60,

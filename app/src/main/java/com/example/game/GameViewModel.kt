@@ -47,10 +47,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   private var autoSaveAccumSec = 0f
 
   init {
+    soundEngine.initBgm(app)
     viewModelScope.launch {
       settings.collect { s ->
-        soundEngine.enabled = s.soundEnabled
-        soundEngine.volume = (s.masterVolume * s.sfxVolume).coerceIn(0f, 1f)
+        val sfxVol = (s.masterVolume * s.sfxVolume).coerceIn(0f, 1f)
+        val menuDuck = if (_screen.value == AppScreen.MAIN_MENU) 0.78f else 1.0f
+        val bgmVol = (s.masterVolume * s.musicVolume * menuDuck).coerceIn(0f, 1f)
+        soundEngine.updateVolumes(s.soundEnabled, sfxVol, bgmVol)
+      }
+    }
+    viewModelScope.launch {
+      _screen.collect { scr ->
+        val s = settings.value
+        val sfxVol = (s.masterVolume * s.sfxVolume).coerceIn(0f, 1f)
+        val bgmVol = (s.masterVolume * s.musicVolume * if (scr == AppScreen.MAIN_MENU) 0.78f else 1.0f).coerceIn(0f, 1f)
+        soundEngine.updateVolumes(s.soundEnabled, sfxVol, bgmVol)
       }
     }
   }
@@ -158,5 +169,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   fun clearSaveMessage() {
     _saveMessage.value = null
+  }
+
+  override fun onCleared() {
+    super.onCleared()
+    soundEngine.release()
   }
 }

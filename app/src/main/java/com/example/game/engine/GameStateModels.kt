@@ -22,6 +22,23 @@ enum class ActiveModal {
   CHARACTER_SELECT,
 }
 
+enum class NotificationKind(val accentHex: Long) {
+  ITEM(0xFF4CD67B),
+  QUEST(0xFFF2B441),
+  DISCOVERY(0xFF3CE5D0),
+  LEVEL_UP(0xFFFFD86B),
+  COUPLE(0xFFFF6E9E),
+  ACHIEVEMENT(0xFFB388FF),
+  SYSTEM(0xFF8BE8E5),
+}
+
+data class GameNotification(
+  val id: Int,
+  val title: String,
+  val subtitle: String = "",
+  val kind: NotificationKind = NotificationKind.SYSTEM,
+)
+
 data class ActiveQuestProgress(
   val questId: String,
   val progress: Int,
@@ -106,6 +123,7 @@ data class HudUiState(
   val activeModal: ActiveModal = ActiveModal.NONE,
   val fishingState: FishingMiniState = FishingMiniState(),
   val statusBanner: String? = null,
+  val notifications: List<GameNotification> = emptyList(),
   val chosenEnding: EndingChoice? = null,
   val isDead: Boolean = false,
   val playTimeSeconds: Long = 0L,
@@ -130,6 +148,7 @@ data class HudUiState(
   val homesteadTier: Int = 1,
   val royalVillaTier: Int = 0,
   val sprinting: Boolean = false,
+  val heavyCooldown: Float = 0f,
   val synergyCooldown: Float = 0f,
   val specialCooldown: Float = 0f,
   val dodgeCooldown: Float = 0f,
@@ -137,5 +156,8 @@ data class HudUiState(
   val partnerMood: PortraitMood = PortraitMood.NORMAL,
   val objectiveDistanceMeters: Int? = null,
   val objectiveHintName: String? = null,
+  val activeBossName: String? = null,
+  val activeBossHp: Int = 0,
+  val activeBossMaxHp: Int = 1,
+  val statusEffects: List<String> = emptyList(),
 )
-

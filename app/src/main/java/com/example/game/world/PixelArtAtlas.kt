@@ -93,14 +93,16 @@ object PixelArtAtlas {
     return tileCache.getOrPut(key) { buildTile(type, v, f) }
   }
 
-  fun getProp(type: PropType, animFrame: Int = 0): ImageBitmap {
+  fun getProp(type: PropType, animFrame: Int = 0, isNight: Boolean = false): ImageBitmap {
     val f = when (type) {
       PropType.CAMPFIRE, PropType.WAYSTONE, PropType.DUNGEON_PORTAL,
-      PropType.FINAL_ALTAR, PropType.OAK_TREE, PropType.PINE_TREE, PropType.PALM_TREE -> animFrame and 1
+      PropType.FINAL_ALTAR, PropType.OAK_TREE, PropType.PINE_TREE, PropType.PALM_TREE,
+      PropType.LANTERN, PropType.CRYSTAL_ORE -> animFrame and 1
       else -> 0
     }
-    val key = type.ordinal * 2 + f
-    return propCache.getOrPut(key) { buildProp(type, f) }
+    val nightBit = if (isNight && (type == PropType.VILLAGE_HOUSE || type == PropType.PLAYER_CABIN || type == PropType.ROYAL_KEEP || type == PropType.ROYAL_VILLA || type == PropType.VEHICLE_GARAGE)) 1 else 0
+    val key = (type.ordinal * 4) + (f * 2) + nightBit
+    return propCache.getOrPut(key) { buildProp(type, f, nightBit == 1) }
   }
 
   fun getNpc(role: NpcRole): ImageBitmap =
@@ -159,34 +161,42 @@ object PixelArtAtlas {
     val g = PixelGrid(16, 16)
     when (type) {
       TileType.DEEP_WATER -> {
-        g.fill(c(0xFF133A63))
+        g.fill(c(0xFF0F355C))
         val shift = f * 3
-        g.rect((v * 3 + shift) % 10, 2, 5, 1, c(0xFF1E578F))
-        g.rect((v * 5 + 4 - shift + 12) % 10, 8, 6, 1, c(0xFF2870B2))
+        g.rect(0, 0, 16, 2, c(0xFF133F6E))
+        g.rect((v * 3 + shift) % 10, 3, 5, 1, c(0xFF1D5A94))
+        g.rect((v * 5 + 4 - shift + 12) % 10, 8, 6, 1, c(0xFF2873B8))
         g.rect((v * 2 + shift + 2) % 11, 13, 4, 1, c(0xFF3E94D4))
-        g.set((v * 7 + 2 + shift) % 14, 13, c(0xFF7AD2F5))
+        g.set((v * 7 + 2 + shift) % 14, 12, c(0xFF8BE2FF))
+        if (v == 1) g.set((v * 3 + shift + 1) % 14, 4, c(0xFFA6F0FF))
       }
       TileType.SHALLOW_WATER -> {
-        g.fill(c(0xFF2576A3))
+        g.fill(c(0xFF2378A6))
         val shift = f * 2
+        g.rect(0, 6, 16, 1, c(0xFF2985B5))
         g.rect((v * 4 + 1 + shift) % 10, 3, 5, 1, c(0xFF56BCE3))
         g.rect((v * 3 + 6 - shift + 10) % 10, 10, 5, 1, c(0xFF93E6FC))
         g.set((v * 2 + shift) % 15, 7, c(0xFF3FA2D0))
-        g.set((v * 6 + shift) % 14, 14, c(0xFFC2F5FF))
+        g.set((v * 6 + shift) % 14, 14, c(0xFFD6FAFF))
       }
       TileType.SAND -> {
         g.fill(c(0xFFE3BE76))
-        g.rect((v * 3 + 2) % 12, 3, 4, 1, c(0xFFCFA357))
-        g.rect((v * 5 + 7) % 12, 10, 4, 1, c(0xFFF5DB9D))
+        g.rect((v * 3 + 2) % 12, 3, 5, 1, c(0xFFCEA052))
+        g.rect((v * 5 + 7) % 11, 10, 5, 1, c(0xFFF7DEA3))
+        g.rect((v * 4 + 1) % 12, 13, 3, 1, c(0xFFD4A85D))
         g.set((v * 7 + 1) % 15, 7, c(0xFFB88A40))
-        if (v == 3) g.set(11, 13, c(0xFFF7E9BC))
+        if (v == 3) {
+          g.rect(10, 12, 2, 2, c(0xFFFFF2D6))
+          g.set(11, 13, c(0xFFE8A4B4))
+        }
       }
       TileType.GRASS -> {
-        g.fill(c(0xFF428F44))
-        g.rect(0, 0, 16, 1, c(0xFF4B9C4C))
+        g.fill(c(0xFF3D8A40))
+        g.rect(0, 0, 16, 1, c(0xFF47994A))
+        g.rect((v * 4 + 1) % 11, 5, 3, 2, c(0xFF347837))
         g.set((v * 3 + 2) % 14, 4, c(0xFF5EB859))
-        g.set((v * 3 + 2) % 14, 3, c(0xFF7CD674))
-        g.set((v * 5 + 8) % 14, 11, c(0xFF316E34))
+        g.set((v * 3 + 2) % 14, 3, c(0xFF83DE7A))
+        g.set((v * 5 + 8) % 14, 11, c(0xFF2B632E))
         g.set((v * 5 + 9) % 14, 10, c(0xFF58B056))
         g.set((v * 2 + 5) % 14, 7, c(0xFF66C260))
         if (v == 2) {
@@ -196,59 +206,72 @@ object PixelArtAtlas {
         } else if (v == 3) {
           g.set(3, 4, c(0xFFFF88A8))
           g.set(9, 12, c(0xFF91E87F))
+          g.set(10, 12, c(0xFF72D468))
         }
       }
       TileType.DARK_GRASS -> {
-        g.fill(c(0xFF2B6235))
+        g.fill(c(0xFF285C31))
+        g.rect((v * 3 + 2) % 11, 8, 3, 2, c(0xFF214E29))
         g.set((v * 4 + 3) % 14, 4, c(0xFF3A7F44))
-        g.set((v * 4 + 3) % 14, 3, c(0xFF4D9B55))
-        g.set((v * 6 + 9) % 14, 12, c(0xFF1F4726))
-        if (v == 1) g.set(10, 6, c(0xFF62B86A))
+        g.set((v * 4 + 3) % 14, 3, c(0xFF53A65B))
+        g.set((v * 6 + 9) % 14, 12, c(0xFF1A3D20))
+        if (v == 1) {
+          g.set(10, 6, c(0xFF62B86A))
+          g.set(4, 11, c(0xFF4BA85E))
+        }
       }
       TileType.DIRT_PATH -> {
-        g.fill(c(0xFFB08252))
-        g.rect((v * 3 + 1) % 11, 4, 3, 2, c(0xFF96693E))
-        g.rect((v * 5 + 6) % 11, 11, 3, 2, c(0xFFC49868))
-        g.set((v * 7 + 3) % 14, 8, c(0xFF7D542E))
-        g.set((v * 2 + 9) % 14, 2, c(0xFFD1A87B))
+        g.fill(c(0xFFAE7F4F))
+        g.rect((v * 3 + 1) % 11, 4, 4, 2, c(0xFF94663C))
+        g.rect((v * 5 + 6) % 11, 11, 4, 2, c(0xFFC79B6B))
+        g.set((v * 7 + 3) % 14, 8, c(0xFF784F2A))
+        g.set((v * 2 + 9) % 14, 2, c(0xFFD9B284))
+        if (v == 0) g.rect(6, 13, 2, 1, c(0xFF8C94A3))
       }
       TileType.STONE_FLOOR -> {
-        g.fill(c(0xFF6D7687))
-        g.rect(0, 0, 16, 1, c(0xFF4A5261))
-        g.rect(0, 8, 16, 1, c(0xFF4A5261))
-        g.rect(7, 0, 1, 8, c(0xFF4A5261))
-        g.rect(3, 8, 1, 8, c(0xFF4A5261))
-        g.rect(12, 8, 1, 8, c(0xFF4A5261))
-        g.rect(1, 1, 5, 1, c(0xFF8C97AB))
-        g.rect(9, 9, 3, 1, c(0xFF8C97AB))
+        g.fill(c(0xFF6A7485))
+        g.rect(0, 0, 16, 1, c(0xFF454D5C))
+        g.rect(0, 8, 16, 1, c(0xFF454D5C))
+        g.rect(7, 0, 1, 8, c(0xFF454D5C))
+        g.rect(3, 8, 1, 8, c(0xFF454D5C))
+        g.rect(12, 8, 1, 8, c(0xFF454D5C))
+        g.rect(1, 1, 5, 1, c(0xFF929EB3))
+        g.rect(9, 9, 3, 1, c(0xFF929EB3))
+        g.rect(1, 7, 5, 1, c(0xFF555E6E))
       }
       TileType.SNOW -> {
-        g.fill(c(0xFFDBEAF5))
-        g.rect((v * 3 + 2) % 11, 4, 4, 1, c(0xFFFFFFFF))
-        g.rect((v * 5 + 6) % 11, 11, 4, 1, c(0xFFAECAE0))
+        g.fill(c(0xFFD9E9F5))
+        g.rect((v * 3 + 2) % 11, 4, 5, 1, c(0xFFFFFFFF))
+        g.rect((v * 5 + 6) % 11, 11, 5, 1, c(0xFFA9C7DE))
+        g.set((v * 4 + 1) % 14, 8, c(0xFFF0F8FF))
       }
       TileType.ICE -> {
-        g.fill(c(0xFF7AC6E3))
-        g.rect(2, 2, 5, 1, c(0xFFC9F2FF))
-        g.rect(8, 10, 5, 1, c(0xFFC9F2FF))
+        g.fill(c(0xFF72C0DE))
+        g.rect(2, 2, 6, 1, c(0xFFD4F5FF))
+        g.rect(7, 9, 6, 1, c(0xFFC9F2FF))
+        g.rect(3, 12, 3, 1, c(0xFF55A0BF))
         g.set(12, 4, c(0xFFFFFFFF))
       }
       TileType.CAVERN_FLOOR -> {
-        g.fill(c(0xFF342C4C))
-        g.rect((v * 3 + 2) % 11, 5, 4, 2, c(0xFF4A4069))
+        g.fill(c(0xFF2F2747))
+        g.rect((v * 3 + 2) % 11, 5, 4, 2, c(0xFF463C66))
+        g.rect((v * 5 + 7) % 11, 10, 3, 1, c(0xFF211B33))
         g.set((v * 6 + 4) % 14, 12, c(0xFF5EDBFF))
+        if (v == 2) g.set(11, 4, c(0xFFB18CFF))
       }
       TileType.ROYAL_PLAZA -> {
-        g.fill(c(0xFF98A2B5))
-        g.rect(0, 0, 16, 1, c(0xFFE0B860))
-        g.rect(0, 8, 16, 1, c(0xFF6B768C))
-        g.rect(8, 0, 1, 16, c(0xFF6B768C))
-        g.rect(2, 2, 4, 4, c(0xFFB7C2D6))
-        g.rect(10, 10, 4, 4, c(0xFFB7C2D6))
+        g.fill(c(0xFF98A3B8))
+        g.rect(0, 0, 16, 1, c(0xFFE6BD60))
+        g.rect(0, 8, 16, 1, c(0xFF667187))
+        g.rect(8, 0, 1, 16, c(0xFF667187))
+        g.rect(2, 2, 5, 1, c(0xFFC6D1E6))
+        g.rect(2, 3, 4, 3, c(0xFFAEB9CF))
+        g.rect(10, 10, 4, 4, c(0xFFAEB9CF))
       }
       TileType.VOLCANO_FLOOR -> {
-        g.fill(c(0xFF38201E))
-        g.rect((v * 3 + 2) % 11, 4, 4, 2, c(0xFF522E28))
+        g.fill(c(0xFF361D1B))
+        g.rect((v * 3 + 2) % 11, 4, 4, 2, c(0xFF542E27))
+        g.rect((v * 4 + 5) % 11, 12, 3, 1, c(0xFF241110))
         g.set((v * 5 + 3) % 14, 11, c(0xFFFF6B2E))
       }
       TileType.LAVA_HAZARD -> {
@@ -256,17 +279,18 @@ object PixelArtAtlas {
         val shift = f * 3
         g.rect((v * 4 + shift) % 10, 4, 5, 2, c(0xFFFF9526))
         g.rect((v * 3 + 6 - shift + 10) % 10, 10, 4, 2, c(0xFFFFEA66))
+        g.set((v * 5 + shift) % 13, 7, c(0xFFFFF59E))
       }
       TileType.OBSIDIAN_FLOOR -> {
-        g.fill(c(0xFF1D1529))
-        g.rect((v * 4 + 1) % 11, 3, 4, 1, c(0xFF37284D))
+        g.fill(c(0xFF1B1326))
+        g.rect((v * 4 + 1) % 11, 3, 4, 1, c(0xFF392952))
         if (v == 1) g.rect(5, 10, 4, 1, c(0xFFA855FF))
       }
       TileType.WOOD_BRIDGE, TileType.WOOD_FLOOR -> {
-        g.fill(c(0xFF8A5832))
+        g.fill(c(0xFF87552F))
         for (y in listOf(0, 4, 8, 12)) {
-          g.rect(0, y, 16, 1, c(0xFF523118))
-          g.rect(1, y + 1, 14, 1, c(0xFFA66F41))
+          g.rect(0, y, 16, 1, c(0xFF4D2D16))
+          g.rect(1, y + 1, 14, 1, c(0xFFA87042))
         }
         g.rect(2, 1, 1, 14, c(0xFF6B4124))
         g.rect(13, 1, 1, 14, c(0xFF6B4124))
@@ -284,28 +308,31 @@ object PixelArtAtlas {
       }
       TileType.WALL_CLIFF -> {
         g.fill(c(0xFF454B59))
-        g.rect(0, 0, 16, 4, c(0xFF6F7A8E))
-        g.rect(0, 13, 16, 3, c(0xFF232733))
-        g.rect(4, 5, 3, 4, c(0xFF343945))
-        g.rect(10, 7, 4, 4, c(0xFF343945))
+        g.rect(0, 0, 16, 4, c(0xFF748096))
+        g.rect(0, 0, 16, 1, c(0xFF98A6BD))
+        g.rect(0, 13, 16, 3, c(0xFF202430))
+        g.rect(4, 5, 3, 4, c(0xFF323745))
+        g.rect(10, 7, 4, 4, c(0xFF323745))
       }
       TileType.WALL_RUIN -> {
         g.fill(c(0xFF5A6270))
-        g.rect(0, 0, 16, 3, c(0xFF8A95A6))
+        g.rect(0, 0, 16, 3, c(0xFF939EB0))
         g.rect(2, 5, 5, 3, c(0xFF3F4652))
         g.rect(9, 9, 5, 3, c(0xFF3F4652))
-        g.rect(1, 2, 3, 2, c(0xFF4E9453))
+        g.rect(1, 2, 4, 2, c(0xFF4EA655))
       }
       TileType.DUNGEON_FLOOR -> {
         g.fill(c(0xFF252A38))
-        g.rect(0, 0, 16, 1, c(0xFF191D29))
-        g.rect(0, 0, 1, 16, c(0xFF191D29))
-        g.rect(8, 8, 1, 8, c(0xFF191D29))
-        g.set((v * 3 + 4) % 13, 5, c(0xFF3E4861))
+        g.rect(0, 0, 16, 1, c(0xFF181C29))
+        g.rect(0, 0, 1, 16, c(0xFF181C29))
+        g.rect(8, 8, 1, 8, c(0xFF181C29))
+        g.rect(2, 2, 4, 1, c(0xFF333B52))
+        g.set((v * 3 + 4) % 13, 5, c(0xFF465270))
       }
       TileType.DUNGEON_WALL -> {
         g.fill(c(0xFF151824))
-        g.rect(0, 0, 16, 5, c(0xFF384057))
+        g.rect(0, 0, 16, 5, c(0xFF3D4761))
+        g.rect(0, 0, 16, 1, c(0xFF5B698C))
         g.rect(2, 7, 5, 4, c(0xFF272D3E))
         g.rect(9, 7, 5, 4, c(0xFF272D3E))
       }
@@ -320,63 +347,74 @@ object PixelArtAtlas {
     return g.toImageBitmap()
   }
 
-  private fun buildProp(type: PropType, f: Int): ImageBitmap {
+  private fun buildProp(type: PropType, f: Int, isNight: Boolean = false): ImageBitmap {
     val g = PixelGrid(24, 24)
     val sway = f
+    val winGlow = if (isNight) c(0xFFFFD859) else c(0xFF8BC4EB)
+    val winCore = if (isNight) c(0xFFFFF3B0) else c(0xFFD6F2FF)
     when (type) {
       PropType.OAK_TREE -> {
-        g.rect(10, 14, 4, 9, c(0xFF6B4122))
-        g.rect(11, 15, 1, 7, c(0xFF915C34))
-        g.circle(12 + sway, 9, 8, c(0xFF1A4A20))
-        g.circle(11 + sway, 8, 7, c(0xFF2F7833))
-        g.circle(10 + sway, 6, 4, c(0xFF56B04F))
-        g.set(9 + sway, 5, c(0xFF80DB74))
+        g.rect(10, 14, 4, 9, c(0xFF5E381D))
+        g.rect(11, 15, 1, 7, c(0xFF945D34))
+        g.rect(9, 21, 6, 2, c(0xFF472914))
+        g.circle(12 + sway, 10, 8, c(0xFF17451D))
+        g.circle(11 + sway, 8, 7, c(0xFF2E7A32))
+        g.circle(14 + sway, 10, 4, c(0xFF236127))
+        g.circle(10 + sway, 6, 4, c(0xFF56B550))
+        g.set(9 + sway, 5, c(0xFF8AE67E))
+        g.set(13 + sway, 8, c(0xFF72CF68))
       }
       PropType.PINE_TREE -> {
-        g.rect(10, 16, 4, 7, c(0xFF5A371E))
-        for (i in 0..5) g.rect(12 - i + sway, 2 + i, i * 2 + 1, 2, c(0xFF1B4E36))
-        for (i in 0..7) g.rect(12 - i, 8 + i, i * 2 + 1, 2, c(0xFF29734F))
-        g.rect(11 + sway, 3, 2, 2, c(0xFFC2EBFA))
-        g.rect(9, 10, 2, 2, c(0xFFC2EBFA))
+        g.rect(10, 16, 4, 7, c(0xFF52311A))
+        g.rect(11, 17, 1, 5, c(0xFF7D4E2B))
+        for (i in 0..5) g.rect(12 - i + sway, 2 + i, i * 2 + 1, 2, c(0xFF16422D))
+        for (i in 0..7) g.rect(12 - i, 8 + i, i * 2 + 1, 2, c(0xFF266E4B))
+        g.rect(11 + sway, 3, 2, 2, c(0xFFCFF2FF))
+        g.rect(8, 10, 3, 2, c(0xFFCFF2FF))
+        g.rect(14, 13, 2, 1, c(0xFF419E6F))
       }
       PropType.PALM_TREE -> {
-        g.rect(11, 9, 2, 14, c(0xFF8C5C32))
-        g.rect(11, 11, 1, 10, c(0xFFA67346))
-        g.rect(3 + sway, 6, 18, 2, c(0xFF3F9A41))
-        g.rect(6 + sway, 4, 12, 2, c(0xFF62CC58))
-        g.rect(2 + sway, 8, 5, 2, c(0xFF2E7831))
-        g.rect(17 + sway, 8, 5, 2, c(0xFF2E7831))
+        g.rect(11, 9, 2, 14, c(0xFF85562E))
+        g.rect(11, 11, 1, 10, c(0xFFB37D4D))
+        g.rect(3 + sway, 6, 18, 2, c(0xFF3FA142))
+        g.rect(6 + sway, 4, 12, 2, c(0xFF69D45F))
+        g.rect(2 + sway, 8, 5, 2, c(0xFF296E2B))
+        g.rect(17 + sway, 8, 5, 2, c(0xFF296E2B))
+        g.rect(10, 8, 2, 2, c(0xFF59381F))
       }
       PropType.DEAD_TREE -> {
-        g.rect(10, 9, 4, 14, c(0xFF2E243B))
+        g.rect(10, 9, 4, 14, c(0xFF2A2036))
+        g.rect(11, 10, 1, 12, c(0xFF423354))
         g.rect(4, 5, 6, 2, c(0xFF47375C))
         g.rect(14, 6, 6, 2, c(0xFF47375C))
         g.rect(11, 2, 2, 8, c(0xFF47375C))
-        g.set(6, 4, c(0xFFAE5CFF))
+        g.set(6, 4, c(0xFFBA6BFF))
+        g.set(17, 5, c(0xFF9C4BE8))
       }
       PropType.ROCK -> {
-        g.ellipse(12, 14, 7, 5, c(0xFF4C5464))
-        g.ellipse(11, 13, 6, 4, c(0xFF798396))
-        g.rect(8, 10, 4, 2, c(0xFFABB8CC))
+        g.ellipse(12, 14, 7, 5, c(0xFF474F5E))
+        g.ellipse(11, 13, 6, 4, c(0xFF798499))
+        g.rect(8, 10, 4, 2, c(0xFFB5C2D6))
       }
       PropType.IRON_ORE -> {
-        g.ellipse(12, 14, 7, 5, c(0xFF484E5E))
+        g.ellipse(12, 14, 7, 5, c(0xFF444A59))
         g.ellipse(11, 13, 6, 4, c(0xFF6A7285))
         g.rect(7, 11, 3, 3, c(0xFFE08C4E))
-        g.rect(13, 13, 3, 2, c(0xFFF7B072))
+        g.rect(13, 13, 3, 2, c(0xFFF7B87E))
       }
       PropType.CRYSTAL_ORE -> {
         g.rect(6, 11, 4, 10, c(0xFF2A79DB))
-        g.rect(10, 5, 4, 16, c(0xFF54AEFF))
+        g.rect(10, 4, 4, 17, if (f == 0) c(0xFF54AEFF) else c(0xFF70C4FF))
         g.rect(14, 9, 4, 12, c(0xFF48E5DC))
-        g.rect(11, 6, 2, 4, c(0xFFD6FFFF))
+        g.rect(11, 6, 2, 5, c(0xFFE5FFFF))
       }
       PropType.BERRY_BUSH -> {
-        g.circle(12, 13, 7, c(0xFF26662D))
+        g.circle(12, 13, 7, c(0xFF225C28))
         g.circle(11, 12, 6, c(0xFF409442))
+        g.circle(10, 10, 3, c(0xFF60BD5C))
         g.rect(7, 10, 2, 2, c(0xFFE83E50))
         g.rect(13, 9, 2, 2, c(0xFFE83E50))
-        g.rect(11, 14, 2, 2, c(0xFFE83E50))
+        g.rect(11, 14, 2, 2, c(0xFFFF6678))
       }
       PropType.HERB_PATCH -> {
         g.rect(6, 13, 3, 7, c(0xFF4BC462))
@@ -385,29 +423,31 @@ object PixelArtAtlas {
         g.rect(12, 8, 2, 2, c(0xFF9DF7FF))
       }
       PropType.CACTUS -> {
-        g.rect(10, 5, 4, 17, c(0xFF378842))
-        g.rect(5, 9, 5, 5, c(0xFF378842))
-        g.rect(14, 8, 5, 5, c(0xFF378842))
+        g.rect(10, 5, 4, 17, c(0xFF34823E))
+        g.rect(11, 6, 1, 15, c(0xFF52AD5C))
+        g.rect(5, 9, 5, 5, c(0xFF34823E))
+        g.rect(14, 8, 5, 5, c(0xFF34823E))
         g.rect(11, 3, 2, 2, c(0xFFF56476))
       }
       PropType.CAMPFIRE -> {
-        g.rect(5, 16, 14, 4, c(0xFF6B4223))
+        g.rect(5, 16, 14, 4, c(0xFF663F20))
+        g.rect(7, 15, 10, 2, c(0xFF8F5930))
         g.rect(7, 13, 10, 4, c(0xFFE85C2A))
-        g.rect(9 + f, 8 - f, 6, 6, c(0xFFF7A633))
-        g.rect(10, 6 + f, 4, 4, c(0xFFFFEE75))
+        g.rect(9 + f, 7 - f, 6, 7, c(0xFFF7A633))
+        g.rect(10, 5 + f, 4, 5, c(0xFFFFF285))
       }
       PropType.WAYSTONE -> {
-        g.rect(6, 18, 12, 4, c(0xFF4C5566))
+        g.rect(6, 18, 12, 4, c(0xFF475061))
         g.rect(8, 5, 8, 13, c(0xFF6E7A91))
         g.rect(9, 3, 6, 3, c(0xFF9AA8C2))
-        g.rect(11, 7, 2, 8, if (f == 0) c(0xFF3CE5D0) else c(0xFF85F7FF))
+        g.rect(11, 7, 2, 8, if (f == 0) c(0xFF3CE5D0) else c(0xFF8AF8FF))
         g.set(11, 9 + f, c(0xFFFFFFFF))
       }
       PropType.CHEST -> {
         g.rect(4, 8, 16, 12, c(0xFF7A4B24))
-        g.rect(4, 8, 16, 4, c(0xFFA66B36))
+        g.rect(4, 8, 16, 4, c(0xFFAD6F39))
         g.rect(4, 12, 16, 2, c(0xFFD69F3A))
-        g.rect(10, 11, 4, 4, c(0xFFFFD859))
+        g.rect(10, 11, 4, 4, c(0xFFFFDE66))
       }
       PropType.CHEST_OPEN -> {
         g.rect(4, 11, 16, 9, c(0xFF69401D))
@@ -415,31 +455,39 @@ object PixelArtAtlas {
         g.rect(6, 9, 12, 3, c(0xFF211610))
       }
       PropType.DUNGEON_PORTAL -> {
-        g.circle(12, 12, 10, c(0xFF394B87))
+        g.circle(12, 12, 10, c(0xFF34457D))
         g.circle(12, 12, 7, if (f == 0) c(0xFF3CE5D0) else c(0xFF4CA8FF))
-        g.circle(12, 12, 3 + f, c(0xFFD9FFFF))
+        g.circle(12, 12, 3 + f, c(0xFFE0FFFF))
       }
       PropType.DUNGEON_EXIT -> {
         g.circle(12, 12, 9, c(0xFFD69F3A))
         g.circle(12, 12, 6, c(0xFFFFF0A6))
       }
       PropType.VILLAGE_HOUSE, PropType.PLAYER_CABIN -> {
-        val roof = if (type == PropType.PLAYER_CABIN) c(0xFF3374B5) else c(0xFFBA4B36)
-        val roofHi = if (type == PropType.PLAYER_CABIN) c(0xFF569AE0) else c(0xFFDC6B50)
+        val roof = if (type == PropType.PLAYER_CABIN) c(0xFF2F6FB0) else c(0xFFB54632)
+        val roofHi = if (type == PropType.PLAYER_CABIN) c(0xFF569AE0) else c(0xFFDF6C51)
         g.rect(2, 5, 20, 7, roof)
         g.rect(4, 2, 16, 3, roofHi)
-        g.rect(3, 12, 18, 10, c(0xFFE0CCA6))
+        g.rect(16, 1, 3, 4, c(0xFF7D554B)) // Chimney
+        g.rect(3, 12, 18, 10, c(0xFFE3CFA8))
+        g.rect(3, 12, 18, 1, c(0xFFB09368))
+        g.rect(3, 20, 18, 2, c(0xFF7D8596)) // Stone base trim
         g.rect(9, 15, 6, 7, c(0xFF6E4323))
-        g.rect(5, 14, 3, 3, c(0xFFFFDF73))
-        g.rect(16, 14, 3, 3, c(0xFFFFDF73))
+        g.set(13, 18, c(0xFFE0B45A))
+        g.rect(5, 14, 3, 3, winGlow)
+        g.set(6, 15, winCore)
+        g.rect(16, 14, 3, 3, winGlow)
+        g.set(17, 15, winCore)
       }
       PropType.ROYAL_KEEP -> {
         g.rect(2, 5, 5, 17, c(0xFF8B99B3))
         g.rect(17, 5, 5, 17, c(0xFF8B99B3))
-        g.rect(7, 7, 10, 15, c(0xFFD0DAED))
+        g.rect(7, 7, 10, 15, c(0xFFD5DFEF))
         g.rect(2, 2, 5, 3, c(0xFF2B6BD6))
         g.rect(17, 2, 5, 3, c(0xFF2B6BD6))
-        g.rect(9, 2, 6, 5, c(0xFF2B6BD6))
+        g.rect(9, 2, 6, 5, c(0xFF3E84F5))
+        g.rect(4, 10, 2, 3, winGlow)
+        g.rect(18, 10, 2, 3, winGlow)
         g.rect(10, 15, 4, 7, c(0xFFD69F3A))
       }
       PropType.ROYAL_VILLA -> {
@@ -447,16 +495,16 @@ object PixelArtAtlas {
         g.rect(5, 2, 14, 3, c(0xFF5DA0FF))
         g.rect(3, 11, 18, 11, c(0xFFF5EFE4))
         g.rect(10, 15, 4, 7, c(0xFFD69F3A))
-        g.rect(5, 13, 3, 3, c(0xFF3CE5D0))
-        g.rect(16, 13, 3, 3, c(0xFF3CE5D0))
+        g.rect(5, 13, 3, 3, winGlow)
+        g.rect(16, 13, 3, 3, winGlow)
       }
       PropType.VEHICLE_GARAGE -> {
         g.rect(2, 5, 20, 6, c(0xFF2B3752))
         g.rect(3, 11, 18, 11, c(0xFF58657D))
         g.rect(6, 13, 12, 9, c(0xFF192133))
         g.rect(6, 12, 12, 1, c(0xFFE0A73E))
-        g.rect(9, 17, 2, 2, c(0xFF3CE5D0))
-        g.rect(13, 17, 2, 2, c(0xFF3CE5D0))
+        g.rect(9, 17, 2, 2, if (isNight) c(0xFFFFD86B) else c(0xFF3CE5D0))
+        g.rect(13, 17, 2, 2, if (isNight) c(0xFFFFD86B) else c(0xFF3CE5D0))
       }
       PropType.COUPLE_BENCH -> {
         g.rect(4, 12, 16, 4, c(0xFFA66B36))
@@ -528,33 +576,42 @@ object PixelArtAtlas {
       HeroActionState.SPRINT -> if (step == 1) -2 else 0
       HeroActionState.WALK -> if (step == 1) -1 else 0
       HeroActionState.ATTACK -> -1
+      HeroActionState.HEAVY_ATTACK -> -2
+      HeroActionState.SIT -> 3
       else -> 0
     }
     val stride = when (action) {
       HeroActionState.WALK, HeroActionState.SPRINT -> if (step == 1) 2 else -2
       HeroActionState.DODGE -> 3
+      HeroActionState.HEAVY_ATTACK -> 2
       else -> 0
     }
     val facingNorth = dir == 1 || dir == 6 || dir == 7
     val facingWest = dir == 2 || dir == 4 || dir == 6
     val facingEast = dir == 3 || dir == 5 || dir == 7
     val sideSkew = if (facingWest) -1 else if (facingEast) 1 else 0
+    val isAttacking = action == HeroActionState.ATTACK || action == HeroActionState.HEAVY_ATTACK
 
     if (hero == ProtagonistId.NANAY) {
       // Sneakers (white with cyan/blue sole)
-      g.rect(10, 26 + bob - (stride.coerceAtLeast(0)), 5, 3, c(0xFFF4F7FC))
-      g.rect(17, 26 + bob + (stride.coerceAtMost(0)), 5, 3, c(0xFFF4F7FC))
-      g.rect(10, 28 + bob - (stride.coerceAtLeast(0)), 5, 1, c(0xFF4DA3F5))
-      g.rect(17, 28 + bob + (stride.coerceAtMost(0)), 5, 1, c(0xFF4DA3F5))
+      if (action != HeroActionState.SIT) {
+        g.rect(10, 26 + bob - (stride.coerceAtLeast(0)), 5, 3, c(0xFFF4F7FC))
+        g.rect(17, 26 + bob + (stride.coerceAtMost(0)), 5, 3, c(0xFFF4F7FC))
+        g.rect(10, 28 + bob - (stride.coerceAtLeast(0)), 5, 1, c(0xFF4DA3F5))
+        g.rect(17, 28 + bob + (stride.coerceAtMost(0)), 5, 1, c(0xFF4DA3F5))
+      }
 
       // Light-blue ripped jeans with knee cutouts
-      g.rect(10, 20 + bob, 5, 6, c(0xFF6E9DE3))
-      g.rect(17, 20 + bob, 5, 6, c(0xFF6E9DE3))
-      g.rect(11, 20 + bob, 3, 6, c(0xFF83B2F2))
-      g.rect(18, 20 + bob, 3, 6, c(0xFF83B2F2))
-      g.rect(11, 22 + bob, 3, 2, c(0xFFF4CAAB)) // Left knee cutout
-      g.rect(18, 23 + bob, 3, 1, c(0xFFF4CAAB)) // Right knee rip
-      g.rect(10, 19 + bob, 12, 2, c(0xFF4B75B8)) // Jeans waistband
+      val legH = if (action == HeroActionState.SIT) 3 else 6
+      g.rect(10, 20 + bob, 5, legH, c(0xFF6E9DE3))
+      g.rect(17, 20 + bob, 5, legH, c(0xFF6E9DE3))
+      g.rect(11, 20 + bob, 3, legH, c(0xFF83B2F2))
+      g.rect(18, 20 + bob, 3, legH, c(0xFF83B2F2))
+      if (action != HeroActionState.SIT) {
+        g.rect(11, 22 + bob, 3, 2, c(0xFFF4CAAB))
+        g.rect(18, 23 + bob, 3, 1, c(0xFFF4CAAB))
+      }
+      g.rect(10, 19 + bob, 12, 2, c(0xFF4B75B8))
 
       // Red waist bandana sash on left hip
       g.rect(8, 19 + bob, 3, 5, c(0xFFE33646))
@@ -565,31 +622,36 @@ object PixelArtAtlas {
       g.rect(12, 12 + bob, 3, 7, c(0xFFFFFFFF))
       g.rect(17, 12 + bob, 3, 7, c(0xFFFFFFFF))
       if (facingNorth) {
-        // #1 back number
         g.rect(15, 14 + bob, 2, 4, c(0xFF142038))
       }
 
       // Arms
-      val armSwing = if (action == HeroActionState.ATTACK) -3 else stride / 2
+      val armSwing = if (isAttacking) -4 else if (action == HeroActionState.INTERACT || action == HeroActionState.FISHING) -2 else stride / 2
       g.rect(7, 13 + bob + armSwing, 2, 6, c(0xFFF4CAAB))
       g.rect(23, 13 + bob - armSwing, 2, 6, c(0xFFF4CAAB))
-      // Weapon glint when attacking
+
       if (action == HeroActionState.ATTACK) {
         g.rect(24, 9 + bob, 2, 8, c(0xFF3CE5D0))
         g.rect(25, 10 + bob, 2, 5, c(0xFFD8FFFF))
+      } else if (action == HeroActionState.HEAVY_ATTACK) {
+        g.rect(24, 6 + bob, 3, 12, c(0xFF3CE5D0))
+        g.rect(26, 8 + bob, 3, 8, c(0xFFE0FFFF))
+        g.rect(4, 11 + bob, 3, 3, c(0xFF68F0FF))
+      } else if (action == HeroActionState.FISHING) {
+        g.rect(24, 6 + bob, 2, 9, c(0xFFA66B36))
+        g.rect(26, 7 + bob, 1, 11, c(0xFFD8FAFF))
       }
 
       // Head & long dark brown hair
       g.rect(10, 4 + bob, 12, 8, c(0xFFF6CEAC))
-      g.rect(8, 2 + bob, 16, 4, c(0xFF3B2219)) // Top crown hair
-      g.rect(9, 3 + bob, 14, 2, c(0xFF573427)) // Hair highlight
-      g.rect(8, 5 + bob, 2, 11, c(0xFF3B2219)) // Long side hair L
-      g.rect(22, 5 + bob, 2, 11, c(0xFF3B2219)) // Long side hair R
+      g.rect(8, 2 + bob, 16, 4, c(0xFF3B2219))
+      g.rect(9, 3 + bob, 14, 2, c(0xFF573427))
+      g.rect(8, 5 + bob, 2, 11, c(0xFF3B2219))
+      g.rect(22, 5 + bob, 2, 11, c(0xFF3B2219))
       if (facingNorth) {
         g.rect(9, 4 + bob, 14, 13, c(0xFF3B2219))
         g.rect(11, 5 + bob, 10, 3, c(0xFF523024))
       } else {
-        // Expressive anime eyes + soft blush
         val exL = (12 + sideSkew).coerceIn(10, 14)
         val exR = (18 + sideSkew).coerceIn(16, 20)
         if (!facingEast) {
@@ -605,14 +667,17 @@ object PixelArtAtlas {
       }
     } else {
       // DERREX: White sneakers with ember orange sole
-      g.rect(10, 26 + bob - (stride.coerceAtLeast(0)), 5, 3, c(0xFFF4F7FC))
-      g.rect(17, 26 + bob + (stride.coerceAtMost(0)), 5, 3, c(0xFFF4F7FC))
-      g.rect(10, 28 + bob - (stride.coerceAtLeast(0)), 5, 1, c(0xFFFF7A2F))
-      g.rect(17, 28 + bob + (stride.coerceAtMost(0)), 5, 1, c(0xFFFF7A2F))
+      if (action != HeroActionState.SIT) {
+        g.rect(10, 26 + bob - (stride.coerceAtLeast(0)), 5, 3, c(0xFFF4F7FC))
+        g.rect(17, 26 + bob + (stride.coerceAtMost(0)), 5, 3, c(0xFFF4F7FC))
+        g.rect(10, 28 + bob - (stride.coerceAtLeast(0)), 5, 1, c(0xFFFF7A2F))
+        g.rect(17, 28 + bob + (stride.coerceAtMost(0)), 5, 1, c(0xFFFF7A2F))
+      }
 
       // Tattooed calves
-      g.rect(10, 23 + bob, 5, 3, c(0xFFD6A47E))
-      g.rect(17, 23 + bob, 5, 3, c(0xFFD6A47E))
+      val legH = if (action == HeroActionState.SIT) 2 else 3
+      g.rect(10, 23 + bob, 5, legH, c(0xFFD6A47E))
+      g.rect(17, 23 + bob, 5, legH, c(0xFFD6A47E))
       g.rect(11, 24 + bob, 2, 2, c(0xFF1F2433))
       g.rect(18, 24 + bob, 2, 2, c(0xFF1F2433))
 
@@ -626,7 +691,6 @@ object PixelArtAtlas {
       g.rect(12, 11 + bob, 3, 7, c(0xFFFFFFFF))
       g.rect(17, 11 + bob, 3, 7, c(0xFFFFFFFF))
       if (facingNorth) {
-        // #10 back print
         g.rect(12, 13 + bob, 2, 4, c(0xFF111826))
         g.rect(16, 13 + bob, 3, 4, c(0xFF111826))
         g.set(17, 14 + bob, c(0xFFFFFFFF))
@@ -634,7 +698,7 @@ object PixelArtAtlas {
       }
 
       // Tattooed arms
-      val armSwing = if (action == HeroActionState.ATTACK) -3 else stride / 2
+      val armSwing = if (isAttacking) -4 else if (action == HeroActionState.INTERACT || action == HeroActionState.FISHING) -2 else stride / 2
       g.rect(6, 12 + bob + armSwing, 3, 7, c(0xFFD6A47E))
       g.rect(23, 12 + bob - armSwing, 3, 7, c(0xFFD6A47E))
       g.rect(6, 14 + bob + armSwing, 2, 3, c(0xFF202533))
@@ -642,6 +706,13 @@ object PixelArtAtlas {
       if (action == HeroActionState.ATTACK) {
         g.rect(24, 7 + bob, 3, 10, c(0xFFFF6D24))
         g.rect(25, 8 + bob, 1, 7, c(0xFFFFEA70))
+      } else if (action == HeroActionState.HEAVY_ATTACK) {
+        g.rect(24, 4 + bob, 4, 14, c(0xFFFF591A))
+        g.rect(25, 5 + bob, 2, 11, c(0xFFFFEA70))
+        g.rect(2, 10 + bob, 4, 4, c(0xFFFF7A2F))
+      } else if (action == HeroActionState.FISHING) {
+        g.rect(24, 6 + bob, 2, 9, c(0xFFA66B36))
+        g.rect(26, 7 + bob, 1, 11, c(0xFFD8FAFF))
       }
 
       // Spiky obsidian hair
